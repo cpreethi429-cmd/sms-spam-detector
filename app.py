@@ -1,28 +1,11 @@
 from flask import Flask, render_template, request
-import pandas as pd
-from sklearn.feature_extraction.text import CountVectorizer
-from sklearn.naive_bayes import MultinomialNB
+import joblib
 
 app = Flask(__name__)
 
-# Load dataset
-df = pd.read_csv("spam.csv", encoding="latin-1")
-
-# Keep only first two columns
-df = df.iloc[:, :2]
-df.columns = ["label", "message"]
-
-# Convert labels
-df["label"] = df["label"].map({"ham": 0, "spam": 1})
-
-# Vectorize text
-cv = CountVectorizer()
-X = cv.fit_transform(df["message"])
-y = df["label"]
-
-# Train model
-model = MultinomialNB()
-model.fit(X, y)
+# Load trained model + vectorizer
+model = joblib.load("model.pkl")
+cv = joblib.load("vectorizer.pkl")
 
 
 @app.route("/")
@@ -34,16 +17,28 @@ def home():
 def predict():
     message = request.form["message"]
 
+    # convert text to vector
     msg_vec = cv.transform([message])
+
+    # prediction
     result = model.predict(msg_vec)
 
-    if result[0] == 1:
-        output = "🚨 SPAM MESSAGE"
-    else:
-        output = "✅ NOT SPAM"
+    # probability (confidence)
+    prob = model.predict_proba(msg_vec)[0]
 
-    return render_template("index.html", prediction=output)
+    spam_prob = prob[1] * 100
+    ham_prob = prob[0] * 100
+
+    # decide output
+    if result[0] == 1:
+        output = f"🚨 SPAM MESSAGE ({spam_prob:.2f}% confidence)"
+        color = "red"
+    else:
+        output = f"✅ NOT SPAM ({ham_prob:.2f}% confidence)"
+        color = "green"
+
+    return render_template("index.html", prediction=output, color=color)
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(host="0.0.0.0", port=5000)
